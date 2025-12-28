@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>GuardianAI + Razorpay Demo</title>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top left, #1d263b, #020617 55%);
+      color: #e5e7eb;
+      margin: 0;
+      padding: 32px 12px;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .shell {
+      max-width: 960px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+      gap: 18px;
+    }
+    @media (max-width: 800px) {
+      .shell { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: rgba(15,23,42,0.96);
+      border-radius: 18px;
+      padding: 20px 18px;
+      border: 1px solid #1e293b;
+      box-shadow: 0 24px 60px rgba(15,23,42,0.7);
+    }
+    h2 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+    }
+    .subtitle {
+      font-size: 0.8rem;
+      color: #9ca3af;
+      margin-bottom: 16px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      background: rgba(56,189,248,0.08);
+      color: #7dd3fc;
+      margin-bottom: 10px;
+    }
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: #9ca3af;
+      margin-bottom: 4px;
+    }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #1f2937;
+      background: #020617;
+      color: #e5e7eb;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    input:focus, select:focus {
+      border-color: #22c55e;
+      box-shadow: 0 0 0 1px rgba(34,197,94,0.5);
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+    }
+    .row > div { flex: 1; }
+    .btn-primary, .btn-secondary {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 999px;
+      border: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg,#22c55e,#16a34a);
+      color: #020617;
+    }
+    .btn-primary[disabled] {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .btn-secondary {
+      background: transparent;
+      border: 1px solid #4b5563;
+      color: #e5e7eb;
+    }
+    .metric-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .metric {
+      flex: 1;
+      padding: 10px;
+      border-radius: 12px;
+      background: #020617;
+      border: 1px solid #1f2937;
+      font-size: 0.8rem;
+    }
+    .metric-title {
+      font-size: 0.72rem;
+      color: #9ca3af;
+      margin-bottom: 4px;
+    }
+    .metric-value {
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+    .badge-allow   { color:#22c55e; }
+    .badge-review  { color:#eab308; }
+    .badge-deny    { color:#ef4444; }
+    .agents-box {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 12px;
+      background: #020617;
+      border: 1px solid #1f2937;
+      font-size: 0.78rem;
+      max-height: 190px;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+    .agents-box code {
+      font-size: 0.74rem;
+      color: #9ca3af;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Left: Input + controls -->
+    <div class="card">
+      <div class="pill">GuardianAI · UPI fraud shield</div>
+      <h2>Start a UPI payment</h2>
+      <div class="subtitle">
+        Enter details, then GuardianAI’s 5 agents score the risk before Razorpay opens.
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="amount">Amount (₹)</label>
+          <input id="amount" type="number" min="1" step="1" value="100">
+        </div>
+        <div>
+          <label for="upi-app">Preferred UPI app</label>
+          <select id="upi-app">
+            <option value="AUTO" selected>Auto via Razorpay</option>
+            <option value="GPAY">Google Pay</option>
+            <option value="PHONEPE">PhonePe</option>
+            <option value="PAYTM">Paytm</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="receiver-phone" style="margin-top:10px;">Receiver phone number</label>
+      <input id="receiver-phone" type="tel" placeholder="e.g. 9876543210">
+
+      <label for="customer-name" style="margin-top:10px;">Payer name</label>
+      <input id="customer-name" type="text" placeholder="Your name">
+
+      <label for="customer-email" style="margin-top:10px;">Payer email</label>
+      <input id="customer-email" type="email" placeholder="you@example.com">
+
+      <button class="btn-primary" id="btn-check" onclick="runPrecheck()">1. Run risk check</button>
+
+      <button class="btn-primary" id="btn-pay" onclick="proceedPayment()" disabled>
+        2. Proceed to payment
+      </button>
+      <button class="btn-secondary" id="btn-block" onclick="blockPayment()" disabled>
+        Block / Cancel
+      </button>
+    </div>
+
+    <!-- Right: Risk summary + agent details -->
+    <div class="card">
+      <h2 style="margin-bottom:4px;">GuardianAI decision</h2>
+      <div class="subtitle" id="decision-subtitle">
+        Run a check to see risk score and recommended action.
+      </div>
+
+      <div class="metric-row">
+        <div class="metric">
+          <div class="metric-title">Overall decision</div>
+          <div class="metric-value" id="decision-label">–</div>
+        </div>
+        <div class="metric">
+          <div class="metric-title">Risk score (0–1)</div>
+          <div class="metric-value" id="risk-score">–</div>
+        </div>
+      </div>
+
+      <div class="agents-box" id="agents-box">
+        Agents summary will appear here after precheck.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let lastOrderData = null;  // holds data returned by backend
+
+    function setButtonsAfterDecision(data) {
+      const btnPay = document.getElementById("btn-pay");
+      const btnBlock = document.getElementById("btn-block");
+
+      if (!data || !data.allowed) {
+        btnPay.disabled = true;
+        btnBlock.disabled = true;
+        return;
+      }
+      // allowed true (ALLOW or REVIEW) → user chooses
+      btnPay.disabled = false;
+      btnBlock.disabled = false;
+    }
+
+    async function runPrecheck() {
+      const amount = parseInt(document.getElementById("amount").value, 10);
+      const receiverPhone = document.getElementById("receiver-phone").value.trim();
+      const statusSubtitle = document.getElementById("decision-subtitle");
+      const btnCheck = document.getElementById("btn-check");
+
+      lastOrderData = null;
+      setButtonsAfterDecision(null);
+
+      if (!amount || amount <= 0) {
+        alert("Enter a valid amount.");
+        return;
+      }
+      if (!receiverPhone) {
+        alert("Enter receiver phone number.");
+        return;
+      }
+
+      btnCheck.disabled = true;
+      btnCheck.textContent = "Running GuardianAI precheck...";
+      statusSubtitle.textContent = "Contacting 5 agents for a real‑time decision...";
+
+      const res = await fetch("http://127.0.0.1:9000/precheck-and-create-order", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          amount: amount,
+          user_id: "user_1",
+          merchant_id: "demo_merchant",
+          device_id: "web_demo",
+          ip_country: "IN"
+        })
+      });
+
+      const data = await res.json();
+      lastOrderData = data;
+
+      updateRiskPanel(data, receiverPhone);
+
+      btnCheck.disabled = false;
+      btnCheck.textContent = "Re‑run risk check";
+      setButtonsAfterDecision(data);
+    }
+
+    function updateRiskPanel(data, receiverPhone) {
+      const decisionLabel = document.getElementById("decision-label");
+      const riskScoreEl = document.getElementById("risk-score");
+      const agentsBox = document.getElementById("agents-box");
+      const subtitle = document.getElementById("decision-subtitle");
+
+      const decision = data.decision || "UNKNOWN";
+      decisionLabel.className = "metric-value";
+
+      if (decision === "ALLOW") decisionLabel.classList.add("badge-allow");
+      else if (decision === "REVIEW") decisionLabel.classList.add("badge-review");
+      else decisionLabel.classList.add("badge-deny");
+
+      decisionLabel.textContent = decision;
+
+      // Try to surface a main risk_score if present in any agent
+      let mainScore = null;
+      if (Array.isArray(data.agents)) {
+        for (const a of data.agents) {
+          const d = a.data || {};
+          if (d.risk_score !== undefined) {
+            mainScore = d.risk_score;
+            break;
+          }
+        }
+      }
+      riskScoreEl.textContent = mainScore !== null ? String(mainScore) : "n/a";
+
+      subtitle.textContent =
+        "GuardianAI suggests: " + decision +
+        " for ₹" + data.amount + " to " + (receiverPhone || "receiver");
+
+      const pretty = JSON.stringify(data.agents || data, null, 2);
+      agentsBox.innerHTML =
+        "<strong>Agent outputs:</strong>\n<code>" + pretty + "</code>";
+    }
+
+    function proceedPayment() {
+      if (!lastOrderData || !lastOrderData.allowed) {
+        alert("Run risk check first, or payment is blocked.");
+        return;
+      }
+
+      const receiverPhone = document.getElementById("receiver-phone").value.trim();
+      const customerName = document.getElementById("customer-name").value.trim();
+      const customerEmail = document.getElementById("customer-email").value.trim();
+      const upiApp = document.getElementById("upi-app").value;
+
+      const options = {
+        key: lastOrderData.key_id,
+        amount: lastOrderData.amount * 100,
+        currency: "INR",
+        name: "GuardianAI Demo",
+        description: "UPI payment with fraud precheck",
+        order_id: lastOrderData.order_id,
+        prefill: {
+          name: customerName || "Test User",
+          email: customerEmail || "test@example.com",
+          contact: receiverPhone || "9999999999"
+        },
+        notes: {
+          receiver_phone: receiverPhone,
+          upi_app_preference: upiApp,
+          guardianai_decision: lastOrderData.decision
+        },
+        handler: function (response) {
+          document.getElementById("agents-box").innerHTML +=
+            "\n\n<strong>Payment success:</strong>\n<code>" +
+            JSON.stringify(response, null, 2) + "</code>";
+        },
+        theme: { color: "#22c55e" }
+      };
+
+      const rzp = new Razorpay(options);
+      rzp.open();
+    }
+
+    function blockPayment() {
+      alert("Payment cancelled / blocked by user based on GuardianAI output.");
+    }
+  </script>
+</body>
+</html>
